@@ -1,28 +1,39 @@
 #!/usr/bin/env python3
-"""Print a house B/L in the SEA SKY layout (data only, for pre-printed B/L stationery).
+"""Print a SHUFS house B/L as PDF.
 
 Usage:
-    python3 make_bl.py bl.json out.pdf [--labels] [--offset-x MM] [--offset-y MM]
+    python3 make_bl.py bl.json out.pdf [--background] [--labels]
+                       [--offset-x MM] [--offset-y MM] [--layout shufs|seasky]
 
---labels adds light field captions and box lines, for printing on plain paper.
---offset-x / --offset-y shift all printing to line up with pre-printed stationery
-(millimetres; + moves right / down). Can also be set in bl.json as "offset_mm": [x, y].
-Positions are measured from the SEA SKY print format (US Legal, 612 x 1008 pt).
-Description lines that do not fit on page 1 go to an attached rider page.
+Layouts:
+  shufs   (default) SHUFS "Combined Transport Document Bill of Lading" stationery,
+          US Letter 612 x 792 pt. Field boxes measured from the stationery itself.
+  seasky  SEA SKY print format, US Legal (see seasky_layout.py).
+
+Output modes (shufs layout):
+  default       data only, for printing on the pre-printed SHUFS stationery.
+  --background  data printed over the stationery image: a complete B/L PDF to email.
+  --labels      same as --background (kept for compatibility with the seasky layout).
+
+--offset-x / --offset-y shift all data (millimetres; + = right / down) to line up
+with a particular printer. Can also be set in bl.json as "offset_mm": [x, y].
+Cargo lines that do not fit in the cargo box continue on an attached rider page.
 """
 import json
 import os
 import sys
 
-from reportlab.lib.colors import Color
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-PAGE_W, PAGE_H = 612, 1008
-SIZE = 11
-LEAD = 14.5
-ASCENT = 8.3  # baseline offset below glyph top for 11 pt Calibri/Carlito
+HERE = os.path.dirname(os.path.abspath(__file__))
+BG = os.path.join(HERE, "..", "assets", "shufs_stationery.jpg")
+
+PAGE_W, PAGE_H = 612, 792
+SIZE = 8.5
+LEAD = 10
 
 FONT, FONT_B = "Helvetica", "Helvetica-Bold"
 for reg, bold, name in [
@@ -35,18 +46,70 @@ for reg, bold, name in [
         pdfmetrics.registerFont(TTFont(name + "-Bold", bold))
         FONT, FONT_B = name, name + "-Bold"
         break
+else:
+    SIZE = 8  # Helvetica is wider than Calibri
 
-# Column x positions and row tops (pt from top) measured from the SEA SKY format.
-X_LEFT, X_DESC, X_WT, X_MID, X_REF_LBL, X_REF = 40, 196, 452, 316, 365, 452
-TOP = {
-    "bl_no": 35, "consol": 52, "shipper": 66, "consignee": 160, "notify": 261,
-    "vessel": 302, "ports": 336, "cargo": 378, "desc_limit": 650,
-    "freight": 665, "agent": 709, "remarks": 738, "issue": 791, "originals": 817,
+# Boxes on the SHUFS stationery, in pt from the top-left: (x, top, width, max_lines).
+# "top" is the top of the first text line (below the printed caption).
+BOX = {
+    "bl_no":         (437, 30, 120, 1),
+    "shipper":       (35, 36, 240, 6),
+    "consignee":     (35, 109, 240, 6),
+    "notify":        (35, 183, 240, 6),
+    "pre_carriage":  (35, 264, 115, 1),
+    "receipt":       (158, 264, 120, 1),
+    "vessel":        (35, 287, 115, 1),
+    "pol":           (158, 287, 120, 1),
+    "pod":           (35, 310, 115, 1),
+    "delivery":      (158, 310, 236, 1),
+    "final_dest":    (402, 310, 158, 1),
+    "words":         (158, 574, 400, 1),
+    "charges":       (35, 600, 114, 5),
+    "prepaid":       (351, 600, 88, 5),
+    "collect":       (446, 600, 112, 5),
+    "payable_at":    (80, 666, 72, 1),
+    "originals":     (228, 666, 116, 1),
+    "issue":         (412, 666, 148, 1),
+    "agent":         (35, 690, 200, 5),
+    "bkg_no":        (84, 747, 150, 1),
+    "sob":           (120, 757, 115, 1),
 }
+# Cargo table columns (x, width) and vertical extent.
+COL = {"cont": (32, 70), "marks": (107, 44), "qty": (156, 62), "desc": (223, 172),
+       "gross": (400, 62), "meas": (466, 94)}
+CARGO_TOP, CARGO_BOTTOM = 344, 560
+
+ONES = ["", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE", "TEN",
+        "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN", "SIXTEEN", "SEVENTEEN",
+        "EIGHTEEN", "NINETEEN"]
+TENS = ["", "", "TWENTY", "THIRTY", "FORTY", "FIFTY", "SIXTY", "SEVENTY", "EIGHTY", "NINETY"]
 
 
-def y(top):
-    return PAGE_H - top - ASCENT
+def words(n):
+    n = int(n)
+    if n == 0:
+        return "ZERO"
+    out = []
+    for div, name in ((1_000_000, "MILLION"), (1000, "THOUSAND"), (100, "HUNDRED")):
+        if n >= div:
+            out.append(f"{words(n // div)} {name}")
+            n %= div
+    if n >= 20:
+        out.append(TENS[n // 10] + (f"-{ONES[n % 10]}" if n % 10 else ""))
+    elif n:
+        out.append(ONES[n])
+    return " ".join(out)
+
+
+def packages_in_words(total):
+    """'40 Pallet(s)' -> 'FORTY (40) PALLETS ONLY'."""
+    s = str(total or "").strip()
+    head = s.split()[0] if s else ""
+    if not head.replace(",", "").isdigit():
+        return s.upper()
+    n = int(head.replace(",", ""))
+    unit = " ".join(s.split()[1:]).upper().replace("(S)", "S" if n != 1 else "") or "PACKAGES"
+    return f"{words(n)} ({n}) {unit} ONLY"
 
 
 def lines_of(v):
@@ -60,171 +123,174 @@ def lines_of(v):
     return out
 
 
-def text(c, x, top, s, bold=False, size=SIZE):
-    c.setFont(FONT_B if bold else FONT, size)
-    c.drawString(x, y(top), str(s))
-
-
-def block(c, x, top, lines, max_lines=None, bold=False):
-    for i, s in enumerate(lines[:max_lines] if max_lines else lines):
-        text(c, x, top + i * LEAD, s, bold)
-
-
-def fit(s, width, size=SIZE):
-    """Shrink font size so a single line fits the column width."""
-    while size > 7 and pdfmetrics.stringWidth(s, FONT, size) > width:
-        size -= 0.5
-    return size
-
-
-def container_desc_lines(d):
-    out = []
-    head = d.get("cargo_summary")
-    if head:
-        out += lines_of(head)
-    if d.get("load_clause", True):
-        out.append("Shipper loaded and count the stow:")
-    total_pkgs = d.get("total_packages")
-    if total_pkgs:
-        out.append(f"STC {total_pkgs}")
-    for i, ct in enumerate(d.get("containers", [])):
-        if i:
-            out.append("")
-        seal = f"  SEAL: {ct['seal']}" if ct.get("seal") else ""
-        out.append(("B", f"CONT. {ct['number']} ({ct.get('size_type', '')}){seal}"))
-        if ct.get("packages"):
-            out.append(f"{ct['packages']} STC")
-        out += lines_of(ct.get("description"))
-        if ct.get("dg"):
-            out.append(ct["dg"])
-        if ct.get("invoice"):
-            out.append(f"INVOICE: {ct['invoice']}")
-        if ct.get("hs_code"):
-            out.append(f"HS CODE: {ct['hs_code']}")
-        out += [("B", s) for s in lines_of(ct.get("bold_note"))]
-    out += lines_of(d.get("description_footer"))
-    # drop a leading blank
-    while out and out[0] == "":
-        out.pop(0)
+def wrap(s, width, font=None, size=None):
+    font, size = font or FONT, size or SIZE
+    words_, out, cur = str(s).split(" "), [], ""
+    for w in words_:
+        t = (cur + " " + w).strip()
+        if pdfmetrics.stringWidth(t, font, size) <= width or not cur:
+            cur = t
+        else:
+            out.append(cur)
+            cur = w
+    out.append(cur)
     return out
 
 
-def draw_labels(c):
-    c.setStrokeColor(Color(0.6, 0.6, 0.6))
-    c.setFillColor(Color(0.45, 0.45, 0.45))
-    c.setLineWidth(0.5)
-    cap = [
-        (X_LEFT, 52, "SHIPPER"), (X_LEFT, 146, "CONSIGNEE"), (X_LEFT, 247, "NOTIFY PARTY"),
-        (X_REF_LBL, 287, "VESSEL / VOYAGE"), (X_LEFT, 322, "PLACE OF RECEIPT"),
-        (171, 322, "PORT OF LOADING"), (X_MID, 322, "PORT OF DISCHARGE"),
-        (X_WT, 322, "PLACE OF DELIVERY"), (X_LEFT, 364, "MARKS & NUMBERS"),
-        (X_DESC, 364, "NO. & KIND OF PACKAGES / DESCRIPTION OF GOODS"),
-        (X_WT, 364, "WEIGHT / MEASUREMENT"), (X_MID, 695, "DELIVERY AGENT"),
-        (X_REF_LBL, 777, "PLACE AND DATE OF ISSUE"), (X_LEFT, 803, "NUMBER OF ORIGINAL B/L"),
-        (X_REF_LBL, 21, "B/L NO."),
-    ]
-    for x, top, s in cap:
-        c.setFont(FONT, 6.5)
-        c.drawString(x, PAGE_H - top - 5, s)
-    for top in (45, 140, 241, 316, 358, 655, 690, 775):
-        c.line(30, PAGE_H - top, 582, PAGE_H - top)
-    c.setFillColor(Color(0, 0, 0))
+class Page:
+    def __init__(self, c, ox, oy):
+        self.c, self.ox, self.oy = c, ox, oy
+
+    def text(self, x, top, s, bold=False, size=None, right=False, width=None):
+        size = size or SIZE
+        font = FONT_B if bold else FONT
+        if width:
+            while size > 6.5 and pdfmetrics.stringWidth(str(s), font, size) > width:
+                size -= 0.25
+        self.c.setFont(font, size)
+        yy = PAGE_H - top - size * 0.78 - self.oy
+        if right:
+            self.c.drawRightString(x + self.ox, yy, str(s))
+        else:
+            self.c.drawString(x + self.ox, yy, str(s))
+
+    def box(self, key, value, bold=False):
+        x, top, w, n = BOX[key]
+        rows = []
+        for ln in lines_of(value):
+            rows += wrap(ln, w) if pdfmetrics.stringWidth(ln, FONT, SIZE) > w else [ln]
+        if n == 1:
+            if rows:
+                self.text(x, top, " ".join(rows), bold, width=w)
+            return []
+        for i, r in enumerate(rows[:n]):
+            self.text(x, top + i * LEAD, r, bold)
+        return rows[n:]
 
 
-def render(d, out_path, labels=False):
-    c = canvas.Canvas(out_path, pagesize=(PAGE_W, PAGE_H))
-    ox, oy = d.get("offset_mm", [0, 0])
-    c.translate(ox * 72 / 25.4, -oy * 72 / 25.4)
-    c.setTitle(f"House B/L {d.get('bl_no', '')}")
-    c.setAuthor(d.get("issuer", "SHUFS Shipping"))
-    if labels:
-        draw_labels(c)
+def cargo_rows(d):
+    """Build table rows: dict(col -> text) per printed line, plus bold flags."""
+    rows = []
 
-    text(c, 480, TOP["bl_no"], d["bl_no"])
-    if d.get("consol_ref"):
-        text(c, X_REF_LBL, TOP["consol"], "Consol Ref")
-        text(c, X_REF, TOP["consol"], d["consol_ref"])
-    if d.get("reference_no"):
-        text(c, X_REF_LBL, TOP["shipper"], "Reference No")
-        text(c, X_REF, TOP["shipper"], d["reference_no"])
+    def add(**cols):
+        rows.append(cols)
 
-    block(c, X_LEFT, TOP["shipper"], lines_of(d["shipper"]), 5)
-    block(c, X_LEFT, TOP["consignee"], lines_of(d["consignee"]), 5)
-    block(c, X_LEFT, TOP["notify"], lines_of(d.get("notify_party", "SAME AS CONSIGNEE")), 3)
-
-    vv = d["vessel"] + (f" / {d['voyage']}" if d.get("voyage") else "")
-    text(c, 396, TOP["vessel"], vv)
-
-    for x, key, w in [(X_LEFT, "place_of_receipt", 128), (171, "port_of_loading", 140),
-                      (X_MID, "port_of_discharge", 132), (X_WT, "place_of_delivery", 130)]:
-        s = d.get(key, "")
-        if not s:
-            continue
-        size = fit(s, w)
-        if size >= 9 or "," not in s:
-            c.setFont(FONT, max(size, 7))
-            c.drawString(x, y(TOP["ports"]), s)
-        else:  # wrap "CITY (PORT), COUNTRY" onto two lines rather than shrinking it unreadably
-            first, rest = s.rsplit(",", 1)
-            for i, part in enumerate([first + ",", rest.strip()]):
-                c.setFont(FONT, max(fit(part, w, 9.5), 7))
-                c.drawString(x, y(TOP["ports"] + i * 11), part)
-
-    # Marks (left column) and weights (right column)
-    marks = lines_of(d.get("marks", "AS PER SHIPPING MARK"))
-    marks_top = TOP["cargo"]
-    block(c, X_LEFT, marks_top, marks, 11)
-    wt = []
-    if d.get("net_weight_kg") is not None:
-        wt += [("B", "NET WT KGS:"), f"{d['net_weight_kg']}"]
-    wt += [("B", "Gross WT KGS:"), f"{d['gross_weight_kg']}", ("B", "VOL:"), f"{d['volume_cbm']} M3"]
-    for i, s in enumerate(wt):
-        bold = isinstance(s, tuple)
-        text(c, X_WT, TOP["cargo"] + i * LEAD, s[1] if bold else s, bold)
-
-    # Description column, with rider page when it overflows
-    desc = container_desc_lines(d)
-    max_rows = int((TOP["desc_limit"] - TOP["cargo"]) // LEAD) + 1
-    rider = []
-    if len(desc) > max_rows:
-        rider = desc[max_rows - 1:]
-        desc = desc[:max_rows - 1] + [("B", "*** CONTINUED ON ATTACHED RIDER ***")]
-    top = TOP["cargo"]
-    for s in desc:
-        if s == "":
-            top += LEAD * 0.7  # short gap between containers, as on the SEA SKY print
-            continue
-        bold = isinstance(s, tuple)
-        line = s[1] if bold else s
-        c.setFont(FONT_B if bold else FONT, fit(line, X_WT - X_DESC - 6))
-        c.drawString(X_DESC, y(top), line)
-        top += LEAD
-
-    # Shipped on board / incoterm, placed under the marks
-    sob_top = max(577, marks_top + (len(marks) + 1) * LEAD)
-    if d.get("shipped_on_board_date"):
-        text(c, X_LEFT, sob_top, "SHIPPED ON BOARD DATE:", True)
-        text(c, 56, sob_top + LEAD, d["shipped_on_board_date"])
+    w = COL["desc"][1]
+    desc = []
+    if d.get("cargo_summary"):
+        desc += [(s, True) for s in wrap(d["cargo_summary"], w, FONT_B)]
+    if d.get("load_clause", True):
+        desc.append(("SHIPPER'S LOAD, STOW AND COUNT", False))
+        desc.append(("SAID TO CONTAIN:", False))
+    goods = lines_of(d.get("goods"))
+    if not goods:  # older bl.json: take the description from the first container
+        cs = d.get("containers") or [{}]
+        goods = lines_of(cs[0].get("description"))
+    for g in goods:
+        desc += [(s, False) for s in wrap(g, w)]
+    first = (d.get("containers") or [{}])[0]
+    for key, label in (("dg", ""), ("hs_code", "HS CODE: "), ("invoice", "INVOICE: ")):
+        val = d.get(key) or first.get(key)
+        if val:
+            desc += [(s, False) for s in wrap(label + val, w)]
+    for ct in d.get("containers", []):
+        if ct.get("packages") and len(d.get("containers", [])) > 1:
+            desc += [(s, False) for s in wrap(f"{ct['number']}: {ct['packages']}", w)]
     if d.get("incoterm"):
-        text(c, X_LEFT, sob_top + 2 * LEAD, f"INCOTERM: {d['incoterm']}")
+        desc.append((f"INCOTERM: {d['incoterm']}", False))
+    for s in lines_of(d.get("special_note") or first.get("bold_note")):
+        desc += [(x, True) for x in wrap(s, w, FONT_B)]
+    for s in lines_of(d.get("remarks")):
+        desc += [(x, False) for x in wrap(s, w)]
 
-    text(c, X_LEFT, TOP["freight"], d.get("freight_terms", "FREIGHT PREPAID"))
-    block(c, X_MID, TOP["agent"], lines_of(d.get("delivery_agent")), 5)
-    rem = lines_of(d.get("remarks", "All the destination charges in consignee account"))
-    block(c, X_LEFT, TOP["remarks"], rem, 3)
-    text(c, 418, TOP["issue"], f"{d['place_of_issue']}, {d['date_of_issue']}")
-    text(c, 262, TOP["originals"], d.get("originals", "03( THREE)"))
+    cont = []
+    for ct in d.get("containers", []):
+        cont.append((f"{ct['number']}", True))
+        cont.append((f"{ct.get('size_type', '')}" + (f" / {ct['seal']}" if ct.get("seal") else ""), False))
+        cont.append(("", False))
+    marks = [(s, False) for s in lines_of(d.get("marks", "AS PER SHIPPING MARK"))]
+    marks = [(x, False) for m, _ in marks for x in wrap(m, COL["marks"][1])]
+    qty = [(x, False) for x in wrap(str(d.get("total_packages", "")).upper(), COL["qty"][1])]
+    gross = [(f"{d['gross_weight_kg']} KGS", False)] if d.get("gross_weight_kg") else []
+    if d.get("net_weight_kg"):
+        gross += [("", False), ("NET WT:", False), (f"{d['net_weight_kg']} KGS", False)]
+    meas = [(f"{d['volume_cbm']} CBM", False)] if d.get("volume_cbm") else []
 
-    if rider:
+    n = max(len(desc), len(cont), len(marks), len(qty), len(gross))
+    for i in range(n):
+        add(**{k: v[i] for k, v in (("desc", desc), ("cont", cont), ("marks", marks),
+                                    ("qty", qty), ("gross", gross), ("meas", meas)) if i < len(v)})
+    while rows and not any(t for t, _ in rows[-1].values()):
+        rows.pop()
+    return rows
+
+
+def draw_cargo(pg, rows, top, bottom):
+    max_rows = int((bottom - top) // LEAD) + 1
+    for i, r in enumerate(rows[:max_rows]):
+        t = top + i * LEAD
+        for col, (txt, bold) in r.items():
+            if not txt:
+                continue
+            x, w = COL[col]
+            if col in ("gross", "meas"):
+                pg.text(x + w - 4, t, txt, bold, right=True, width=w - 4)
+            else:
+                pg.text(x, t, txt, bold, width=w)
+    return rows[max_rows:]
+
+
+def render(d, out_path, background=False):
+    c = canvas.Canvas(out_path, pagesize=(PAGE_W, PAGE_H))
+    c.setTitle(f"House B/L {d.get('bl_no', '')}")
+    c.setAuthor("SHUFS Shipping")
+    ox, oy = [v * 72 / 25.4 for v in d.get("offset_mm", [0, 0])]
+
+    def new_page():
+        if background and os.path.exists(BG):
+            # placement measured from the original stationery PDF
+            c.drawImage(ImageReader(BG), 0, PAGE_H - 792.75, width=613.5, height=796.5)
+        return Page(c, ox, oy)
+
+    pg = new_page()
+    pg.box("bl_no", d.get("bl_no"), bold=True)
+    pg.box("shipper", d.get("shipper"))
+    pg.box("consignee", d.get("consignee"))
+    pg.box("notify", d.get("notify_party") or "SAME AS CONSIGNEE")
+    pg.box("pre_carriage", d.get("pre_carriage"))
+    pg.box("receipt", d.get("place_of_receipt"))
+    pg.box("vessel", " / ".join(x for x in (d.get("vessel"), d.get("voyage")) if x))
+    pg.box("pol", d.get("port_of_loading"))
+    pg.box("pod", d.get("port_of_discharge"))
+    pg.box("delivery", d.get("place_of_delivery"))
+    pg.box("final_dest", d.get("final_destination"))
+
+    rest = draw_cargo(pg, cargo_rows(d), CARGO_TOP, CARGO_BOTTOM - LEAD)
+    if rest:
+        pg.text(COL["desc"][0], CARGO_BOTTOM, "*** CONTINUED ON ATTACHED RIDER ***", True)
+
+    pg.box("words", packages_in_words(d.get("total_packages")), bold=True)
+    terms = (d.get("freight_terms") or "FREIGHT PREPAID").upper()
+    pg.box("charges", terms)
+    pg.box("collect" if "COLLECT" in terms else "prepaid", "AS ARRANGED")
+    payable = d.get("freight_payable_at") or (
+        d.get("port_of_discharge") if "COLLECT" in terms else d.get("port_of_loading"))
+    pg.box("payable_at", (payable or "").split(",")[0])
+    pg.box("originals", d.get("originals", "03( THREE)"))
+    pg.box("issue", f"{d.get('place_of_issue', '')}, {d.get('date_of_issue', '')}".strip(", "))
+    pg.box("agent", d.get("delivery_agent"))
+    pg.box("bkg_no", d.get("reference_no"))
+    pg.box("sob", d.get("shipped_on_board_date"))
+
+    page_no = 1
+    while rest:
         c.showPage()
-        c.translate(ox * 72 / 25.4, -oy * 72 / 25.4)
-        if labels:
-            c.setFont(FONT, 6.5)
-        text(c, X_LEFT, 35, f"RIDER TO B/L NO. {d['bl_no']}", True)
-        text(c, X_LEFT, 50, f"{vv}   {d.get('port_of_loading', '')} TO {d.get('port_of_discharge', '')}")
-        for i, s in enumerate(rider):
-            bold = isinstance(s, tuple)
-            text(c, X_LEFT, 80 + i * LEAD, s[1] if bold else s, bold)
+        page_no += 1
+        pg = Page(c, ox, oy)
+        pg.text(35, 36, f"RIDER PAGE {page_no - 1} TO B/L NO. {d.get('bl_no', '')}", True, size=10)
+        pg.text(35, 52, " / ".join(x for x in (d.get("vessel"), d.get("voyage")) if x)
+                + f"    {d.get('port_of_loading', '')} TO {d.get('port_of_discharge', '')}")
+        rest = draw_cargo(pg, rest, 80, PAGE_H - 50)
     c.save()
 
 
@@ -238,5 +304,11 @@ if __name__ == "__main__":
             off = list(data.get("offset_mm", [0, 0]))
             off[i] = float(sys.argv[sys.argv.index(flag) + 1])
             data["offset_mm"] = off
-    render(data, sys.argv[2], labels="--labels" in sys.argv)
+    layout = sys.argv[sys.argv.index("--layout") + 1] if "--layout" in sys.argv else data.get("layout", "shufs")
+    if layout == "seasky":
+        sys.path.insert(0, HERE)
+        import seasky_layout
+        seasky_layout.render(data, sys.argv[2], labels="--labels" in sys.argv)
+    else:
+        render(data, sys.argv[2], background="--background" in sys.argv or "--labels" in sys.argv)
     print(sys.argv[2])

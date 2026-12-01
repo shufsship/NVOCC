@@ -43,10 +43,13 @@ function createBLForm() {
   form.addPageBreakItem().setTitle('Vessel and routing');
   form.addTextItem().setTitle('Vessel name').setRequired(true);
   form.addTextItem().setTitle('Voyage no.').setRequired(true);
+  form.addTextItem().setTitle('Pre-carriage by');
   form.addTextItem().setTitle('Place of receipt');
   form.addTextItem().setTitle('Port of loading').setHelpText('City, Country').setRequired(true);
   form.addTextItem().setTitle('Port of discharge').setHelpText('City, Country').setRequired(true);
   form.addTextItem().setTitle('Place of delivery');
+  form.addTextItem().setTitle('Final destination')
+    .setHelpText("For the merchant's reference only.");
   form.addDateItem().setTitle('Shipped on board date');
   form.addTextItem().setTitle('Incoterm').setHelpText('e.g. FOB JAKARTA, CIP KARACHI PORT');
   form.addMultipleChoiceItem().setTitle('Freight terms')

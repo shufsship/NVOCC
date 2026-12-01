@@ -1,6 +1,6 @@
 ---
 name: bl-from-google-form
-description: Prepare SHUFS house bills of lading (SEA SKY print layout, PDF) from Google Form shipping-instruction responses: read the responses sheet, validate, assign the B/L number, print the PDF, and hand off to CEISA manifest filing.
+description: Prepare SHUFS house bills of lading (PDF on the SHUFS Combined Transport B/L stationery) from Google Form shipping-instruction responses: read the responses sheet, validate, assign the B/L number, print, and hand off to CEISA manifest filing.
 ---
 
 # House B/L from Google Form responses
@@ -8,7 +8,7 @@ description: Prepare SHUFS house bills of lading (SEA SKY print layout, PDF) fro
 Use this when the user asks to prepare, draft, issue or print a house B/L from the "SHUFS House B/L Request" Google Form (or its responses sheet).
 
 ## Tools and files
-- Scripts: `scripts/form_to_bl.py` (form response -> B/L data + checks) and `scripts/make_bl.py` (B/L data -> PDF in the SEA SKY layout). They are in this plugin's folder. If not available locally, clone the public repo: `git clone --depth 1 https://github.com/shufsship/NVOCC` and use `plugins/bl-from-google-form/scripts/`.
+- Scripts: `scripts/form_to_bl.py` (form response -> B/L data + checks) and `scripts/make_bl.py` (B/L data -> PDF on the SHUFS stationery layout, US Letter; `--layout seasky` for the old SEA SKY Legal format). They are in this plugin's folder. If not available locally, clone the public repo: `git clone --depth 1 https://github.com/shufsship/NVOCC` and use `plugins/bl-from-google-form/scripts/`.
 - Needs Python with `reportlab` (`pip install --break-system-packages reportlab` if missing).
 - Form builder: `google-form/CreateBLForm.gs` (the user runs it once in Google Apps Script; it prints the form link and the responses sheet link).
 
@@ -24,13 +24,12 @@ Use this when the user asks to prepare, draft, issue or print a house B/L from t
 - Never invent data. Names and addresses are printed exactly as given (upper-cased).
 
 ## Step 3 - Print
-- Run: `python3 make_bl.py bl.json <BLNO>.pdf` for pre-printed B/L stationery (data only, SEA SKY positions, US Legal 612x1008 pt).
-- SHUFS uses pre-printed B/L stationery: the final print is ALWAYS the data-only PDF (no `--labels`). Use `--labels` only for a plain-paper / email draft for checking.
-- Default: send a `--labels` DRAFT first; after approval, send the data-only stationery PDF.
-- Alignment: if the user says the print is off on their stationery, ask how many mm right/left and up/down, and use `--offset-x MM --offset-y MM` (+ = right / down). Remember the user's offsets and use them every time.
-- Long cargo descriptions automatically continue on an attached rider page.
-- Render page 1 to PNG and look at it before sending: nothing overlapping or cut off.
-- Send the PDF(s) to the user. Say clearly that a draft is a draft; the B/L is only final when the user approves it.
+- Draft for checking and emailing: `python3 make_bl.py bl.json <BLNO>-draft.pdf --background` (data printed over the SHUFS stationery image).
+- Final for pre-printed stationery: `python3 make_bl.py bl.json <BLNO>.pdf` (data only, US Letter, positioned in the stationery boxes). Print at 100% / Actual size on Letter paper.
+- Alignment: if the user says the print is off on their stationery, ask how many mm right/left and up/down and use `--offset-x MM --offset-y MM` (+ = right / down). Remember the user's offsets and use them every time.
+- Cargo lines that do not fit continue on an attached rider page automatically.
+- Render page 1 to PNG and check nothing overlaps or is cut off before sending.
+- Send the draft first; produce the final only after the user approves.
 
 ## Step 4 - After approval
 - Keep bl.json with the PDF: it holds every field the CEISA manifest needs (master B/L, vessel/voyage, ports, containers with seals, packages, weights, PEB/NPE).
