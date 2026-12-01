@@ -14,6 +14,14 @@ Ask Claude: "prepare the B/L for booking SJKT2612001" (or "the latest form respo
 3. prints a labelled **draft** PDF for checking, then the stationery print after your approval,
 4. offers to file the CEISA NVOCC manifest with the same data.
 
+## Printing on your pre-printed stationery
+The final B/L is the data-only PDF: it prints only the data, positioned for the SEA SKY / SHUFS pre-printed B/L (US Legal, 8.5 × 14 in).
+
+Alignment test (first time, or after changing printer):
+1. Print the data-only PDF on **plain paper** at **100% / Actual size** (not "Fit to page"), US Legal paper.
+2. Hold it over a blank stationery sheet against the light and check the text sits inside the boxes.
+3. If it is off, measure how many mm and print again with `--offset-x` / `--offset-y` (+ moves right / down), e.g. `--offset-x 2 --offset-y -1.5`.
+
 ## Scripts
 ```
 python3 scripts/form_to_bl.py samples/form_response_export.json bl.json --bl-no SJKT0001

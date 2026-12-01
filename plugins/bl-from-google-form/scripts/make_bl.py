@@ -2,9 +2,11 @@
 """Print a house B/L in the SEA SKY layout (data only, for pre-printed B/L stationery).
 
 Usage:
-    python3 make_bl.py bl.json out.pdf [--labels]
+    python3 make_bl.py bl.json out.pdf [--labels] [--offset-x MM] [--offset-y MM]
 
 --labels adds light field captions and box lines, for printing on plain paper.
+--offset-x / --offset-y shift all printing to line up with pre-printed stationery
+(millimetres; + moves right / down). Can also be set in bl.json as "offset_mm": [x, y].
 Positions are measured from the SEA SKY print format (US Legal, 612 x 1008 pt).
 Description lines that do not fit on page 1 go to an attached rider page.
 """
@@ -131,6 +133,8 @@ def draw_labels(c):
 
 def render(d, out_path, labels=False):
     c = canvas.Canvas(out_path, pagesize=(PAGE_W, PAGE_H))
+    ox, oy = d.get("offset_mm", [0, 0])
+    c.translate(ox * 72 / 25.4, -oy * 72 / 25.4)
     c.setTitle(f"House B/L {d.get('bl_no', '')}")
     c.setAuthor(d.get("issuer", "SHUFS Shipping"))
     if labels:
@@ -213,6 +217,7 @@ def render(d, out_path, labels=False):
 
     if rider:
         c.showPage()
+        c.translate(ox * 72 / 25.4, -oy * 72 / 25.4)
         if labels:
             c.setFont(FONT, 6.5)
         text(c, X_LEFT, 35, f"RIDER TO B/L NO. {d['bl_no']}", True)
@@ -228,5 +233,10 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     with open(sys.argv[1], encoding="utf-8") as f:
         data = json.load(f)
+    for flag, i in (("--offset-x", 0), ("--offset-y", 1)):
+        if flag in sys.argv:
+            off = list(data.get("offset_mm", [0, 0]))
+            off[i] = float(sys.argv[sys.argv.index(flag) + 1])
+            data["offset_mm"] = off
     render(data, sys.argv[2], labels="--labels" in sys.argv)
     print(sys.argv[2])

@@ -25,7 +25,9 @@ Use this when the user asks to prepare, draft, issue or print a house B/L from t
 
 ## Step 3 - Print
 - Run: `python3 make_bl.py bl.json <BLNO>.pdf` for pre-printed B/L stationery (data only, SEA SKY positions, US Legal 612x1008 pt).
-- Add `--labels` for a plain-paper / email draft with light field captions and lines. Default: make a `--labels` DRAFT first for checking, then the stationery print after approval.
+- SHUFS uses pre-printed B/L stationery: the final print is ALWAYS the data-only PDF (no `--labels`). Use `--labels` only for a plain-paper / email draft for checking.
+- Default: send a `--labels` DRAFT first; after approval, send the data-only stationery PDF.
+- Alignment: if the user says the print is off on their stationery, ask how many mm right/left and up/down, and use `--offset-x MM --offset-y MM` (+ = right / down). Remember the user's offsets and use them every time.
 - Long cargo descriptions automatically continue on an attached rider page.
 - Render page 1 to PNG and look at it before sending: nothing overlapping or cut off.
 - Send the PDF(s) to the user. Say clearly that a draft is a draft; the B/L is only final when the user approves it.
