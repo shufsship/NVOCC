@@ -9,6 +9,14 @@ Use this when the user provides master and/or house Bill of Lading PDFs (or B/L 
 
 Knowledge base: `references/ceisa-manual.md` holds the CEISA 4.0 user manual procedures (exact menu and button names), statuses, regulation rules, roles, and how the CEISA Care help desk behaves. Read the relevant section before acting in the portal. If this file is not available locally, it is in the public repo github.com/shufsship/NVOCC under plugins/ceisa-nvocc-manifest/skills/ceisa-nvocc-manifest-filing/references/.
 
+## Sandbox folder (drop folder on the user's computer)
+SHUFS keeps a drop folder at `Documents\NVOCC Sandbox` (Windows) with sub-folders `1 - Drop BL here`, `2 - Checked (ready to file)`, `3 - Filed`, `4 - Problems`, `Logs` (filing-log.csv) and a README.txt. When the user says "process the sandbox" (or drops B/Ls and asks to file):
+1. Read the PDFs in `1 - Drop BL here` (through the device bridge / connected Documents folder; request access to ~/Documents if it is not connected).
+2. Run Steps 1-2 below. Group B/Ls by vessel/voyage.
+3. Move each B/L that passes to `2 - Checked (ready to file)\<vessel>-<voyage>\` and write `<vessel>-<voyage>-summary.csv` there (house B/L, master B/L, containers, seals, packages, gross kg, m3, consignee, problems). Move each B/L that cannot be filed to `4 - Problems\` with a `<file>.problem.txt` note saying what to fix. Never delete files.
+4. Continue with Step 3 (fill CEISA) and Step 4 (confirm, send only on the user's yes).
+5. After a successful send, move the vessel folder to `3 - Filed\` with the CEISA response (Riwayat screenshot or BC 1.1 number/date in a text file) and append one line per house B/L to `Logs\filing-log.csv` (timestamp,direction,vessel,voyage,master_bl,house_bl,containers,status,bc11_no,bc11_date,peb_npe,notes).
+
 ## Inputs to collect
 - House B/L PDFs (one or many). Master B/L PDF if available.
 - Direction: Inward (arrival in Indonesia) or Outward (departure from Indonesia).
