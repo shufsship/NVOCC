@@ -9,6 +9,12 @@
       "source": "./plugins/ceisa-nvocc-manifest",
       "description": "File NVOCC house B/L manifests in Indonesia's CEISA 4.0 portal from B/L PDFs.",
       "version": "0.2.0"
+    },
+    {
+      "name": "bl-from-google-form",
+      "source": "./plugins/bl-from-google-form",
+      "description": "Prepare SHUFS house B/Ls (PDF on SHUFS stationery) from Google Form responses.",
+      "version": "0.1.0"
     }
   ]
 }
