@@ -1,0 +1,9 @@
+{
+  "name": "bl-from-google-form",
+  "version": "0.1.0",
+  "description": "Prepare SHUFS house bills of lading (PDF on the SHUFS B/L stationery) from Google Form shipping-instruction responses.",
+  "author": {
+    "name": "SHUFS Shipping"
+  },
+  "keywords": ["bill-of-lading", "house-bl", "google-forms", "nvocc", "pdf"]
+}
