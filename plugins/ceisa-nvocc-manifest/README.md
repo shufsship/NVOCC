@@ -11,6 +11,9 @@ A Claude plugin that files NVOCC house B/L manifests in Indonesia's CEISA 4.0 po
 
 The user logs in to CEISA themselves; the plugin never enters passwords or one-time codes, and never submits, amends or cancels without approval.
 
+## Knowledge base
+`skills/ceisa-nvocc-manifest-filing/references/ceisa-manual.md` holds the CEISA 4.0 user-manual procedures (exact menu and button names), document statuses, regulation rules, user roles, and how the CEISA Care help desk behaves (attachments, reopen and rating rules), so the agent works from the official steps.
+
 ## Requirements
 - A CEISA 4.0 account with an approved carrier (Pengangkut) permit of type NVOCC and the NVOCC menu enabled under Manifes Online.
 - A browser tool available to Claude.
