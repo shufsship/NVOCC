@@ -25,7 +25,11 @@ If "NVOCC" is missing under Manifes Online, the account does not have the carrie
 ## 2. NVOCC filing (Manifes Online -> NVOCC)
 
 1. Browse Data NVOCC page. Buttons: **Pembuatan Dokumen Baru** (new) and **Restore data** (restore a saved backup).
-2. **Pembuatan Dokumen Baru** -> fill the initial form -> **Proses**.
+2. **Pembuatan Dokumen Baru** -> initial form "Pembuatan Dokumen NVOCC Baru" (checked live on the SHUFS account, Dec 2026) -> **Proses**:
+   - **Pelabuhan / Ports**: search by name or UN/LOCODE. Tanjung Priok = **IDTPP - Tanjung Priok** (also IDCTO - New Priok Port for the NPCT1 terminal); Soekarno-Hatta = **IDCGK - Cengkareng / Soekarno Hatta**.
+   - **Jenis Manifes / Types of Manifests**: Inward (BC 1.1) - Sea, Outward (BC 1.1) - Sea, Inward (BC 1.1) - Air, Outward (BC 1.1) - Air.
+   - **Jenis Moda / Mode Type**: filled from the manifest type.
+   - Cancel closes the form without saving.
 3. Document form: fill the **header** -> **Simpan**.
 4. Action **Detail** -> Bill Of Lading page -> **Tambah Data BL**.
 5. B/L form: fill the fields, including **container number** and **seri**. Each extra container: **Tambah Container Baru**.
